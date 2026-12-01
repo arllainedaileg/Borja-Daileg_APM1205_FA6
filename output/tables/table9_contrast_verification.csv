@@ -1,0 +1,4 @@
+"Condition","Result","Satisfied"
+"Zero-Sum Check: sum(C1)",0,TRUE
+"Zero-Sum Check: sum(C2)",0,TRUE
+"Orthogonality Check: sum(C1 * C2)",0,TRUE

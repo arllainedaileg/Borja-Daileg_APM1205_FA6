@@ -1,0 +1,4 @@
+"Species","Count","Mean_Sepal_Width","SD_Sepal_Width","Min_Sepal_Width","Max_Sepal_Width","Mean_Sepal_Length","SD_Sepal_Length","Min_Sepal_Length","Max_Sepal_Length"
+"Setosa",50,3.428,0.379064369096289,2.3,4.4,5.006,0.352489687213451,4.3,5.8
+"Versicolor",50,2.77,0.313798323378412,2,3.4,5.936,0.516171147063863,4.9,7
+"Virginica",50,2.974,0.322496638172637,2.2,3.8,6.588,0.635879593274432,4.9,7.9

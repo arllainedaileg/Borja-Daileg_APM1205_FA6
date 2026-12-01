@@ -1,0 +1,3 @@
+"Model","Res.Df","RSS","Df","Sum of Sq","F","Pr(>F)"
+"Additive (Parallel Slopes)",146,12.1931339401687,NA,NA,NA,NA
+"Interaction (Unequal Slopes)",144,10.6799685748739,2,1.5131653652948,10.2011448383416,7.19007436506763e-05
