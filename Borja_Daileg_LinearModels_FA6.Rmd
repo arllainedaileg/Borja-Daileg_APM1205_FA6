@@ -1,0 +1,702 @@
+---
+output:
+  pdf_document:
+    toc: false
+    number_sections: true
+    fig_caption: true
+    highlight: tango
+  html_document:
+    toc: false
+    df_print: paged
+header-includes:
+- \usepackage{booktabs}
+- \usepackage{amsmath}
+- \usepackage{float}
+- \usepackage{geometry}
+- \geometry{margin=1in}
+---
+
+\begin{titlepage}
+    \centering
+    \vspace*{3.0cm}
+    
+    {\Huge \bfseries APM1205 -- Linear Models \par}
+    \vspace{0.8cm}
+    {\huge \bfseries Formative Assessment 6 \par}
+    \vspace{0.5cm}
+    {\LARGE \bfseries Analysis of Covariance and Linear Contrasts \par}
+    
+    \vspace{5.0cm}
+    
+    {\large \bfseries Submitted by: \par}
+    \vspace{0.3cm}
+    {\Large Borja, Rachelle Erika D. \par}
+    {\Large Daileg, Kristine Arllaine S. \par}
+    
+    \vfill
+    
+    {\large \bfseries Date: November 29, 2026 \par}
+    \vspace*{2.0cm}
+\end{titlepage}
+
+\newpage
+\pagenumbering{roman}
+\setcounter{page}{2}
+
+\tableofcontents
+
+\newpage
+\pagenumbering{arabic}
+\setcounter{page}{3}
+
+# Data Exploration and Preparation
+
+## Loading the Dataset
+
+The Iris dataset, originally introduced by Ronald A. Fisher, contains 150 observations representing three species: Setosa, Versicolor, and Virginica. Each observation includes measurements of sepal length, sepal width, petal length, and petal width.
+
+For this analysis, **Sepal.Width** is the response variable, **Species** is the categorical factor, and **Sepal.Length** is the covariate. The main objective is to examine the differences in sepal width among the three species while considering sepal length.
+
+```{r load-data-prep, message=FALSE, warning=FALSE}
+# Load required libraries
+library(tidyverse)
+library(car)
+library(knitr)
+
+# Load the built-in Iris dataset
+data(iris)
+
+# Enforce prescribed species ordering
+iris$Species <- factor(
+  iris$Species,
+  levels = c("setosa", "versicolor", "virginica"),
+  labels = c("Setosa", "Versicolor", "Virginica")
+)
+
+# Mean-center Sepal.Length around its overall mean
+iris <- iris %>%
+  mutate(Sepal.Length.c = Sepal.Length - mean(Sepal.Length))
+```
+
+```{r table-model-components}
+model_components <- data.frame(
+  Component = c(
+    "Response Variable (Y)",
+    "Categorical Factor",
+    "Covariate (X)",
+    "Centered Covariate"
+  ),
+  Variable = c("Sepal.Width", "Species", "Sepal.Length", "Sepal.Length.c"),
+  Type     = c("Continuous (cm)", "Factor (3 levels)", "Continuous (cm)", "Continuous (cm)"),
+  Details  = c(
+    "Width of the sepal",
+    "Setosa, Versicolor, Virginica",
+    "Length of the sepal",
+    sprintf("Mean-centered around %.3f cm", mean(iris$Sepal.Length))
+  )
+)
+
+knitr::kable(
+  model_components,
+  booktabs = TRUE,
+  row.names = FALSE,
+  align = c("l", "l", "l", "l"),
+  col.names = c("Model Component", "Variable", "Data Type", "Description"),
+  caption = "Prescribed Model Components for the Iris ANCOVA Analysis"
+)
+```
+
+```{r table-dataset-overview}
+dataset_overview <- data.frame(
+  Variable = names(iris),
+  Class    = sapply(iris, function(x) class(x)[1]),
+  Missing  = sapply(iris, function(x) sum(is.na(x))),
+  Summary  = sapply(iris, function(x) {
+    if (is.numeric(x)) {
+      sprintf("Mean = %.3f; Range = [%.2f, %.2f]", mean(x), min(x), max(x))
+    } else {
+      paste(levels(x), collapse = ", ")
+    }
+  }),
+  row.names = NULL
+)
+
+knitr::kable(
+  dataset_overview,
+  booktabs = TRUE,
+  row.names = FALSE,
+  align = c("l", "l", "c", "l"),
+  col.names = c("Variable", "Class", "Missing (NA)", "Overall Summary / Levels"),
+  caption = "Structure and Completeness Overview of the Prepared Iris Dataset (N = 150)"
+)
+```
+
+```{r table-head-preview}
+knitr::kable(
+  head(iris, 6),
+  digits = 3,
+  booktabs = TRUE,
+  row.names = FALSE,
+  align = c("c", "c", "c", "c", "l", "c"),
+  caption = "First Six Observations of the Prepared Iris Dataset"
+)
+```
+
+The dataset contains 150 observations, with 50 observations for each species. The variables are in the appropriate format for the analysis. Sepal.Length is also centered around its overall mean to make the interpretation of the model coefficients more meaningful.
+
+## Descriptive Statistics
+
+Descriptive statistics are calculated to examine the mean, standard deviation, minimum, and maximum values of Sepal.Width and Sepal.Length for each species.
+
+```{r descriptive-statistics}
+descriptive_stats <- iris %>%
+  group_by(Species) %>%
+  summarise(
+    Count    = n(),
+    SW_Mean  = mean(Sepal.Width),
+    SW_SD    = sd(Sepal.Width),
+    SW_Min   = min(Sepal.Width),
+    SW_Max   = max(Sepal.Width),
+    SL_Mean  = mean(Sepal.Length),
+    SL_SD    = sd(Sepal.Length),
+    SL_Min   = min(Sepal.Length),
+    SL_Max   = max(Sepal.Length),
+    .groups  = "drop"
+  )
+
+knitr::kable(
+  descriptive_stats,
+  digits = 3,
+  booktabs = TRUE,
+  row.names = FALSE,
+  align = c("l", rep("c", 9)),
+  col.names = c(
+    "Species", "n",
+    "SW Mean", "SW SD", "SW Min", "SW Max",
+    "SL Mean", "SL SD", "SL Min", "SL Max"
+  ),
+  caption = "Descriptive Statistics of Sepal Width (SW) and Sepal Length (SL) by Species"
+)
+```
+
+The descriptive statistics show noticeable differences in the sepal measurements among the three species. Setosa has the highest mean Sepal.Width at 3.428 cm, followed by Virginica at 2.974 cm and Versicolor at 2.770 cm. For Sepal.Length, Virginica has the highest mean at 6.588 cm, followed by Versicolor at 5.936 cm and Setosa at 5.006 cm.
+
+These results provide an initial description of the differences among the species. However, the differences in average Sepal.Width do not yet account for Sepal.Length, which is why an ANCOVA model is considered in the succeeding analysis.
+
+## Distribution of Observations
+
+The distribution of observations is examined to determine the number and percentage of observations belonging to each species.
+
+```{r species-distribution}
+species_distribution <- iris %>%
+  count(Species, name = "Count") %>%
+  mutate(Percentage = sprintf("%.2f%%", Count / sum(Count) * 100))
+
+knitr::kable(
+  species_distribution,
+  booktabs = TRUE,
+  row.names = FALSE,
+  align = c("l", "c", "c"),
+  col.names = c("Species", "Count (n)", "Percentage (%)"),
+  caption = "Distribution of Observations by Iris Species"
+)
+```
+
+Each species contains 50 observations, representing approximately 33.33% of the dataset. This indicates that the dataset has a balanced distribution across the three species.
+
+## Boxplots
+
+### Sepal.Width by Species
+
+```{r sepal-width-boxplot}
+ggplot(iris, aes(x = Species, y = Sepal.Width, fill = Species)) +
+  geom_boxplot(alpha = 0.7) +
+  labs(
+    title = "Sepal Width Distribution by Iris Species",
+    x = "Iris Species",
+    y = "Sepal Width (cm)"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+The boxplot illustrates differences in Sepal.Width across the three species. Setosa generally has higher sepal width measurements compared with Versicolor and Virginica. The plot also provides information about the spread of the observations and possible outliers within each species.
+
+### Sepal.Length by Species
+
+```{r sepal-length-boxplot}
+ggplot(iris, aes(x = Species, y = Sepal.Length, fill = Species)) +
+  geom_boxplot(alpha = 0.7) +
+  labs(
+    title = "Sepal Length Distribution by Iris Species",
+    x = "Iris Species",
+    y = "Sepal Length (cm)"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+The boxplot shows that Virginica generally has greater Sepal.Length measurements, followed by Versicolor and Setosa. This suggests that sepal length varies among the three Iris species.
+
+## Scatterplot
+
+```{r scatterplot}
+ggplot(
+  iris,
+  aes(x = Sepal.Length, y = Sepal.Width, color = Species)
+) +
+  geom_point(size = 2, alpha = 0.8) +
+  labs(
+    title = "Relationship Between Sepal Length and Sepal Width",
+    x = "Sepal Length (cm)",
+    y = "Sepal Width (cm)",
+    color = "Species"
+  ) +
+  theme_minimal()
+```
+
+The scatterplot illustrates the relationship between Sepal.Length and Sepal.Width across the three species. The observations form distinguishable groups, suggesting differences in their sepal measurements. The relationship between the two variables will be examined further using regression lines and ANCOVA.
+
+# Exploratory Analysis and Model Assumptions
+
+## Relationship Between Sepal.Width and Sepal.Length
+
+A scatterplot with fitted regression lines is generated to examine the relationship between Sepal.Width and Sepal.Length for each species.
+
+```{r regression-lines}
+ggplot(
+  iris,
+  aes(x = Sepal.Length, y = Sepal.Width, color = Species)
+) +
+  geom_point(size = 2) +
+  geom_smooth(
+    method = "lm",
+    formula = y ~ x,
+    se = TRUE
+  ) +
+  labs(
+    title = "Sepal Width vs. Sepal Length by Species",
+    x = "Sepal Length (cm)",
+    y = "Sepal Width (cm)",
+    color = "Species"
+  ) +
+  theme_minimal()
+```
+
+The fitted regression lines allow the relationships between Sepal.Length and Sepal.Width to be compared across species. Differences in the slopes may indicate that the relationship between the two measurements varies depending on the species.
+
+## Homogeneity of Regression Slopes
+
+The homogeneity of regression slopes assumption determines whether the relationship between Sepal.Length and Sepal.Width is consistent across the three species.
+
+The hypotheses are:
+
+- **H0:** The regression slopes are equal across Setosa, Versicolor, and Virginica.
+- **H1:** At least one species has a different regression slope.
+
+The interaction model is fitted as follows:
+
+```{r interaction-model}
+model_interaction <- lm(Sepal.Width ~ Species * Sepal.Length.c, data = iris)
+int_coef <- summary(model_interaction)$coefficients
+
+int_coef_table <- data.frame(
+  Term      = rownames(int_coef),
+  Estimate  = round(int_coef[, 1], 4),
+  Std_Error = round(int_coef[, 2], 4),
+  t_value   = round(int_coef[, 3], 3),
+  p_value   = ifelse(int_coef[, 4] < 0.0001, "< 0.0001", round(int_coef[, 4], 4))
+)
+
+knitr::kable(
+  int_coef_table,
+  booktabs = TRUE,
+  row.names = FALSE,
+  align = c("l", "r", "r", "r", "r"),
+  col.names = c("Term", "Estimate", "Std. Error", "t-value", "p-value"),
+  caption = "Interaction ANCOVA Model Parameter Estimates (Centered Sepal.Length)"
+)
+```
+
+The interaction model is compared with the model without the interaction term.
+
+```{r interaction-test}
+model_parallel <- lm(Sepal.Width ~ Species + Sepal.Length.c, data = iris)
+interaction_result <- anova(model_parallel, model_interaction)
+
+interaction_table <- data.frame(
+  Model     = c("Additive (Parallel Slopes)", "Interaction (Unequal Slopes)"),
+  Res_Df    = interaction_result$Res.Df,
+  RSS       = round(interaction_result$RSS, 4),
+  Df        = ifelse(is.na(interaction_result$Df), "", interaction_result$Df),
+  Sum_of_Sq = ifelse(is.na(interaction_result$`Sum of Sq`), "", round(interaction_result$`Sum of Sq`, 4)),
+  F_stat    = ifelse(is.na(interaction_result$F), "", round(interaction_result$F, 3)),
+  p_value   = ifelse(
+    is.na(interaction_result$`Pr(>F)`), "",
+    ifelse(interaction_result$`Pr(>F)` < 0.0001, "< 0.0001", round(interaction_result$`Pr(>F)`, 4))
+  )
+)
+
+knitr::kable(
+  interaction_table,
+  booktabs = TRUE,
+  row.names = FALSE,
+  align = c("l", "c", "r", "c", "r", "r", "r"),
+  col.names = c("Model", "Res. Df", "RSS", "Df", "Sum of Sq", "F-statistic", "p-value"),
+  caption = "Model Comparison Test for Homogeneity of Regression Slopes"
+)
+```
+
+The interaction test evaluates whether the relationship between Sepal.Length and Sepal.Width differs significantly among the three species.
+
+Based on the results, the interaction between Species and Sepal.Length is statistically significant, with F(2, 144) = 10.201 and p = 0.0000719. Since the p-value is below the 0.05 significance level, the null hypothesis of equal regression slopes is rejected.
+
+This indicates that the relationship between Sepal.Length and Sepal.Width is not the same for all three species. Therefore, the homogeneity of regression slopes assumption is not satisfied, and the interaction model is retained for the succeeding interpretation.
+
+## Normality of Residuals
+
+Normality is examined using a histogram, a normal Q-Q plot, and the Shapiro-Wilk test.
+
+```{r normality-test, fig.width=7.5, fig.height=4.0}
+residuals_model <- residuals(model_interaction)
+
+par(mfrow = c(1, 2), mar = c(4.2, 4.2, 2.8, 1.0))
+
+# Histogram of residuals
+hist(
+  residuals_model,
+  main = "Histogram of ANCOVA Residuals",
+  xlab = "Residuals",
+  col = "#457B9D",
+  border = "white"
+)
+
+# Normal Q-Q plot
+qqnorm(
+  residuals_model,
+  main = "Normal Q-Q Plot of Residuals",
+  pch = 19,
+  col = "#457B9D"
+)
+qqline(residuals_model, col = "#E63946", lwd = 2)
+
+par(mfrow = c(1, 1))
+
+# Shapiro-Wilk test table
+shapiro_res <- shapiro.test(residuals_model)
+
+shapiro_table <- data.frame(
+  Test        = "Shapiro-Wilk Normality Test",
+  W_Statistic = round(unname(shapiro_res$statistic), 5),
+  p_value     = round(shapiro_res$p.value, 4),
+  Decision    = ifelse(shapiro_res$p.value > 0.05, "Fail to Reject H0 (Normal)", "Reject H0 (Non-Normal)")
+)
+
+knitr::kable(
+  shapiro_table,
+  booktabs = TRUE,
+  row.names = FALSE,
+  align = c("l", "c", "c", "l"),
+  col.names = c("Statistical Test", "W Statistic", "p-value", "Decision (alpha = 0.05)"),
+  caption = "Shapiro-Wilk Test for Normality of Residuals"
+)
+```
+
+The hypotheses are:
+
+- **H0:** The model residuals are normally distributed.
+- **H1:** The model residuals are not normally distributed.
+
+The Shapiro-Wilk test produces a W statistic of 0.98968 and a p-value of 0.3389. Since the p-value is greater than 0.05, there is insufficient evidence to reject the null hypothesis.
+
+This suggests that the residuals do not significantly deviate from normality based on the Shapiro-Wilk test. The Q-Q plot should also be examined to check whether the residual points generally follow the reference line.
+
+## Homogeneity of Variance
+
+Levene's test is used to examine whether the residual variances are equal across the three species.
+
+```{r variance-test}
+levene_res <- car::leveneTest(residuals_model ~ Species, data = iris)
+
+levene_table <- data.frame(
+  Source  = c("Between Species (Group)", "Within Species (Residuals)"),
+  Df      = levene_res$Df,
+  F_value = ifelse(is.na(levene_res$`F value`), "", round(levene_res$`F value`, 4)),
+  p_value = ifelse(is.na(levene_res$`Pr(>F)`), "", round(levene_res$`Pr(>F)`, 4)),
+  Decision = c(
+    ifelse(levene_res$`Pr(>F)`[1] > 0.05, "Fail to Reject H0 (Equal Variances)", "Reject H0 (Unequal Variances)"),
+    ""
+  )
+)
+
+knitr::kable(
+  levene_table,
+  booktabs = TRUE,
+  row.names = FALSE,
+  align = c("l", "c", "c", "c", "l"),
+  col.names = c("Source", "Df", "F-value", "p-value", "Decision (alpha = 0.05)"),
+  caption = "Levene's Test for Homogeneity of Residual Variance"
+)
+```
+
+The hypotheses are:
+
+- **H0:** The residual variances are equal across the three species.
+- **H1:** At least one species has a different residual variance.
+
+The Levene's test produces an F statistic of 0.3508 and a p-value of 0.7047. Since the p-value is greater than 0.05, there is insufficient evidence to reject the null hypothesis.
+
+This suggests that there is no statistically significant evidence of unequal residual variances among the three species based on Levene's test.
+
+## Residual Diagnostic Plots
+
+The diagnostic plots are generated to further evaluate the suitability of the fitted interaction model.
+
+```{r diagnostic-plots, fig.width=7.0, fig.height=6.0}
+species_colors <- c(
+  "Setosa"     = "#1B9E77",  # Teal
+  "Versicolor" = "#D95F02",  # Orange
+  "Virginica"  = "#7570B3"   # Purple
+)
+
+par(mfrow = c(2, 2), mar = c(4.2, 4.2, 2.5, 1.0))
+
+plot(
+  model_interaction,
+  pch = 16,
+  cex = 0.8,
+  col = species_colors[as.character(iris$Species)]
+)
+
+par(mfrow = c(1, 1))
+```
+
+The residuals versus fitted values plot is used to identify possible nonlinearity and unequal variance. The normal Q-Q plot examines whether the residuals approximately follow a normal distribution. The scale-location plot provides additional information about the consistency of residual variance, while the residuals versus leverage plot helps identify potentially influential observations.
+
+These plots complement the formal assumption tests and help determine whether there are any noticeable patterns that may affect the model's interpretation.
+
+## Summary of Model Assumptions
+
+The assumption tests provide useful information about the suitability of the interaction ANCOVA model.
+
+The interaction test is statistically significant, indicating that the regression slopes differ among the three species. Therefore, the homogeneity of regression slopes assumption is not satisfied.
+
+On the other hand, the Shapiro-Wilk test does not provide sufficient evidence to reject residual normality, and Levene's test does not indicate a significant difference in residual variances among the species.
+
+Overall, the results support retaining the interaction model because the relationship between Sepal.Length and Sepal.Width varies across species. The diagnostic plots should also be considered alongside the statistical tests when evaluating the model.
+
+# ANCOVA Model Development
+
+## Fitting and Evaluating the Interaction ANCOVA Model
+
+We fit the interaction ANCOVA model using the prescribed formula (`Sepal.Width ~ Species * Sepal.Length`) and inspect its ANOVA table alongside the mean-centered model (`model_interaction`, where `Sepal.Length.c = Sepal.Length - mean(Sepal.Length)`). Centering the covariate does not change the model fit, sums of squares, or interaction $F$-test, but allows the main-effect intercepts to be interpreted at the overall mean sepal length ($\bar{X} = `r round(mean(iris$Sepal.Length), 3)`\text{ cm}$).
+
+```{r ancova_development}
+# Fit ANCOVA model with interaction (prescribed formula)
+ancova_interaction <- lm(Sepal.Width ~ Species * Sepal.Length, data = iris)
+ancova_tbl <- anova(ancova_interaction)
+
+ancova_show <- data.frame(
+  Source  = rownames(ancova_tbl),
+  Df      = ancova_tbl$Df,
+  Sum_Sq  = round(ancova_tbl$`Sum Sq`, 4),
+  Mean_Sq = round(ancova_tbl$`Mean Sq`, 4),
+  F_value = ifelse(is.na(ancova_tbl$`F value`), "", round(ancova_tbl$`F value`, 3)),
+  p_value = ifelse(
+    is.na(ancova_tbl$`Pr(>F)`), "",
+    ifelse(ancova_tbl$`Pr(>F)` < 0.0001, "< 0.0001", round(ancova_tbl$`Pr(>F)`, 4))
+  )
+)
+
+knitr::kable(
+  ancova_show,
+  booktabs = TRUE,
+  row.names = FALSE,
+  caption = "ANCOVA Table for the Interaction Model (Sepal.Width ~ Species * Sepal.Length)"
+)
+```
+
+```{r ancova_coef_summary}
+int_s <- summary(model_interaction)
+int_coef <- coef(int_s)
+
+int_coef_df <- data.frame(
+  Term      = rownames(int_coef),
+  Estimate  = round(int_coef[, 1], 4),
+  Std_Error = round(int_coef[, 2], 4),
+  t_value   = round(int_coef[, 3], 3),
+  p_value   = ifelse(int_coef[, 4] < 0.0001, "< 0.0001", round(int_coef[, 4], 4))
+)
+
+knitr::kable(
+  int_coef_df,
+  booktabs = TRUE,
+  row.names = FALSE,
+  caption = sprintf(
+    "Interaction ANCOVA Parameter Estimates with Centered Covariate (R-squared = %.4f)",
+    int_s$r.squared
+  )
+)
+```
+
+## Model Selection Decision and Interpretation
+
+- **Evaluation of the Interaction Effect:** From the ANCOVA table, the interaction term `Species:Sepal.Length` is **statistically significant** ($F(2, 144) = `r round(ancova_tbl["Species:Sepal.Length", "F value"], 3)`$, $p = `r formatC(ancova_tbl["Species:Sepal.Length", "Pr(>F)"], format = "e", digits = 2)` < 0.05$). This confirms that the regression slopes differ significantly among the three Iris species.
+- **Model Selection Decision:** Because the interaction is statistically significant, we **do not** drop the interaction term to fit the additive model (`Sepal.Width ~ Species + Sepal.Length`). Instead, we **retain and interpret the interaction ANCOVA model**.
+- **Overall Model Fit:** The retained interaction model explains **`r round(int_s$r.squared * 100, 2)`%** of the total variance in `Sepal.Width` ($R^2 = `r round(int_s$r.squared, 4)`$, Adjusted $R^2 = `r round(int_s$adj.r.squared, 4)`$, $F(5, 144) = `r round(int_s$fstatistic[1], 2)`$, $p < 0.0001$).
+- **Effect of `Species` After Controlling for `Sepal.Length`:** `Species` has a highly significant effect on `Sepal.Width` ($F(2, 144) = `r round(ancova_tbl["Species", "F value"], 2)`$, $p < 0.0001$). Evaluated at the overall mean sepal length ($\bar{X} = `r round(mean(iris$Sepal.Length), 3)`\text{ cm}$), Setosa's adjusted mean sepal width (`r round(int_coef[1, 1], 4)` cm) is substantially higher than those of Versicolor (`r round(int_coef[1, 1] + int_coef[2, 1], 4)` cm) and Virginica (`r round(int_coef[1, 1] + int_coef[3, 1], 4)` cm).
+- **Effect of the Covariate (`Sepal.Length`) on `Sepal.Width`:** `Sepal.Length` is a highly significant positive predictor of `Sepal.Width` ($F(1, 144) = `r round(ancova_tbl["Sepal.Length", "F value"], 2)`$, $p < 0.0001$). Within every species, longer sepals are associated with wider sepals, but the magnitude of this slope depends on species:
+  - **Setosa:** $\hat{\beta}_{\text{Setosa}} = `r round(int_coef[4, 1], 4)`\text{ cm}$ increase in sepal width per 1 cm increase in sepal length.
+  - **Versicolor:** $\hat{\beta}_{\text{Versicolor}} = `r round(int_coef[4, 1] + int_coef[5, 1], 4)`\text{ cm}$ (significantly flatter than Setosa, $t = `r round(int_coef[5, 3], 3)`$, $p = `r round(int_coef[5, 4], 4)`$).
+  - **Virginica:** $\hat{\beta}_{\text{Virginica}} = `r round(int_coef[4, 1] + int_coef[6, 1], 4)`\text{ cm}$ (significantly flatter than Setosa, $t = `r round(int_coef[6, 3], 3)`$, $p < 0.0001$).
+
+# Orthogonal Linear Contrasts
+
+## Establishing and Verifying the Contrasts
+
+Using the prescribed species order (**Setosa, Versicolor, Virginica**), we establish $m - 1 = 2$ orthogonal linear contrasts:
+
+- **Contrast 1 ($C_1$):** Setosa versus the combined average of Versicolor and Virginica:
+  $$C_1 = (1,\ -0.5,\ -0.5)$$
+- **Contrast 2 ($C_2$):** Versicolor versus Virginica:
+  $$C_2 = (0,\ 1,\ -1)$$
+
+```{r verify_contrasts}
+C1 <- c(1, -0.5, -0.5)
+C2 <- c(0,  1,   -1)
+
+contrast_check <- data.frame(
+  Condition = c(
+    "Number of Contrasts (m - 1 = 2)",
+    "Zero-Sum Check: sum(C1)",
+    "Zero-Sum Check: sum(C2)",
+    "Orthogonality Check: sum(C1 * C2)"
+  ),
+  Result    = c(2, sum(C1), sum(C2), sum(C1 * C2)),
+  Satisfied = c("Yes", sum(C1) == 0, sum(C2) == 0, sum(C1 * C2) == 0)
+)
+
+knitr::kable(
+  contrast_check,
+  booktabs = TRUE,
+  row.names = FALSE,
+  caption = "Mathematical Verification of Zero-Sum and Orthogonality Conditions"
+)
+```
+
+**Verification:** Both contrasts satisfy the zero-sum condition ($\sum c_{1j} = 1 - 0.5 - 0.5 = 0$ and $\sum c_{2j} = 0 + 1 - 1 = 0$), and the sum of their cross-products equals zero:
+$$\sum_{j=1}^{3} c_{1j} c_{2j} = (1)(0) + (-0.5)(1) + (-0.5)(-1) = 0 - 0.5 + 0.5 = 0.$$
+With equal group sizes ($n_1 = n_2 = n_3 = 50$), $C_1$ and $C_2$ form a valid, mutually orthogonal set of linear contrasts.
+
+## Applying Contrasts Within the ANCOVA Framework
+
+We bind `C1` and `C2` to the `Species` factor and fit the retained interaction ANCOVA model using the mean-centered covariate (`Sepal.Length.c`). This directly tests both the adjusted species contrasts (`SpeciesC1`, `SpeciesC2`) at the grand mean sepal length and the corresponding slope contrasts (`SpeciesC1:Sepal.Length.c`, `SpeciesC2:Sepal.Length.c`).
+
+```{r apply_contrasts}
+iris_contrasts <- iris
+contrasts(iris_contrasts$Species) <- cbind(C1, C2)
+
+# Fit contrast-coded ANCOVA model (retained interaction model)
+contrast_ancova <- lm(Sepal.Width ~ Species * Sepal.Length.c, data = iris_contrasts)
+con_s <- summary(contrast_ancova)
+con_coef <- coef(con_s)
+
+con_df <- data.frame(
+  Term      = rownames(con_coef),
+  Estimate  = round(con_coef[, 1], 4),
+  Std_Error = round(con_coef[, 2], 4),
+  t_value   = round(con_coef[, 3], 3),
+  p_value   = ifelse(con_coef[, 4] < 0.0001, "< 0.0001", round(con_coef[, 4], 4))
+)
+
+knitr::kable(
+  con_df,
+  booktabs = TRUE,
+  row.names = FALSE,
+  caption = "Estimated Orthogonal Contrast Coefficients, Test Statistics, and p-values"
+)
+```
+
+## Interpretation of Each Contrast
+
+- **Contrast 1 (`SpeciesC1`: Setosa vs. Combined Average of Versicolor and Virginica):**
+  - The estimated contrast coefficient is **`r round(con_coef["SpeciesC1", 1], 4)`** ($SE = `r round(con_coef["SpeciesC1", 2], 4)`$, $t = `r round(con_coef["SpeciesC1", 3], 3)`$, $p < 0.0001$).
+  - After controlling for `Sepal.Length` (evaluated at $\bar{X} = `r round(mean(iris$Sepal.Length), 3)`\text{ cm}$), **Setosa has a significantly greater adjusted mean sepal width** than the combined average of Versicolor and Virginica.
+  - Additionally, the interaction contrast `SpeciesC1:Sepal.Length.c` is statistically significant ($\hat{\beta} = `r round(con_coef["SpeciesC1:Sepal.Length.c", 1], 4)`$, $t = `r round(con_coef["SpeciesC1:Sepal.Length.c", 3], 3)`$, $p < 0.0001$), confirming that Setosa has a significantly steeper sepal-width-to-sepal-length slope than the combined average of Versicolor and Virginica.
+
+- **Contrast 2 (`SpeciesC2`: Versicolor vs. Virginica):**
+  - The estimated contrast coefficient is **`r round(con_coef["SpeciesC2", 1], 4)`** ($SE = `r round(con_coef["SpeciesC2", 2], 4)`$, $t = `r round(con_coef["SpeciesC2", 3], 3)`$, $p = `r round(con_coef["SpeciesC2", 4], 4)` > 0.05$).
+  - After controlling for `Sepal.Length`, there is **no statistically significant difference in adjusted mean sepal width** between Versicolor and Virginica.
+  - Likewise, the interaction contrast `SpeciesC2:Sepal.Length.c` is not statistically significant ($\hat{\beta} = `r round(con_coef["SpeciesC2:Sepal.Length.c", 1], 4)`$, $t = `r round(con_coef["SpeciesC2:Sepal.Length.c", 3], 3)`$, $p = `r round(con_coef["SpeciesC2:Sepal.Length.c", 4], 4)` > 0.05$), indicating that Versicolor and Virginica share statistically indistinguishable regression slopes.
+
+# Statistical Interpretation and Conclusion
+
+## Differences in Sepal.Width Among Species
+
+The descriptive analysis shows that Setosa has the highest average Sepal.Width at 3.428 cm, followed by Virginica at 2.974 cm and Versicolor at 2.770 cm.
+
+These differences suggest that the species have different sepal width characteristics. However, these are raw averages and do not account for differences in Sepal.Length. Therefore, they should not be interpreted as adjusted species differences.
+
+Since the interaction between Species and Sepal.Length is statistically significant, the relationship between the covariate and the response variable varies among the species. This means that species differences in Sepal.Width should be interpreted in relation to Sepal.Length rather than assuming one common relationship for all groups.
+
+## Effect of Sepal.Length on Sepal.Width
+
+Sepal.Length is included as a covariate to examine how changes in sepal length are associated with sepal width across the three Iris species.
+
+Based on the interaction model, the estimated regression slopes are approximately:
+
+- **Setosa:** 0.7985
+- **Versicolor:** 0.3197
+- **Virginica:** 0.2319
+
+All three estimated slopes are positive, indicating that Sepal.Width tends to increase as Sepal.Length increases. However, the strength of this relationship varies among the species. Setosa has the steepest estimated slope, followed by Versicolor and Virginica.
+
+The interaction coefficients also show that the slopes for Versicolor and Virginica are significantly lower than the slope for Setosa. This supports the finding that the relationship between Sepal.Length and Sepal.Width differs across species.
+
+Therefore, Sepal.Length does not have the same estimated relationship with Sepal.Width for all three species, which further supports the use of the interaction model.
+
+## Homogeneity of Regression Slopes
+
+The interaction test evaluates whether the regression slopes are equal across the three species.
+
+The results show a statistically significant interaction between Species and Sepal.Length, with F(2, 144) = 10.201 and p = 0.0000719.
+
+Since the p-value is below 0.05, the null hypothesis of equal regression slopes is rejected. This means that the relationship between Sepal.Length and Sepal.Width differs significantly among the three Iris species.
+
+Consequently, the homogeneity of regression slopes assumption is not satisfied. The interaction model is therefore more appropriate for describing the relationship between the variables than a model that assumes equal slopes.
+
+## Normality of Residuals
+
+The Shapiro-Wilk test produces a W statistic of 0.98968 and a p-value of 0.3389.
+
+Since the p-value is greater than 0.05, there is insufficient evidence to reject the null hypothesis of normally distributed residuals. This suggests that the residuals do not significantly deviate from normality based on the test.
+
+The normal Q-Q plot should also be considered to check whether the residuals generally follow the expected normal distribution.
+
+## Homogeneity of Variance
+
+Levene's test produces an F statistic of 0.3508 and a p-value of 0.7047.
+
+Since the p-value is greater than 0.05, there is insufficient evidence to conclude that the residual variances differ significantly among the three species.
+
+This suggests that the homogeneity of variance assumption is reasonably supported by the test.
+
+## Limitations of the Analysis
+
+The analysis has several limitations. First, the dataset contains only 150 observations from three Iris species. Second, the analysis focuses on Sepal.Width and Sepal.Length, excluding other measurements that may also provide useful information about the differences among species.
+
+Another important consideration is the significant interaction between Species and Sepal.Length. Since the regression slopes differ among the species, a single common slope cannot adequately describe the relationship for all groups.
+
+Therefore, the findings should be interpreted within the scope of the Iris dataset and should not automatically be generalized to other populations.
+
+## Overall Conclusion
+
+This study examines the relationship between Sepal.Width and Sepal.Length across Setosa, Versicolor, and Virginica using an Analysis of Covariance framework.
+
+The descriptive analysis identifies differences in the average sepal measurements among the three species. Setosa has the highest average Sepal.Width, while Virginica has the highest average Sepal.Length.
+
+The interaction test reveals a statistically significant relationship between Species and Sepal.Length, with F(2, 144) = 10.201 and p = 0.0000719. This indicates that the relationship between Sepal.Length and Sepal.Width varies across the three species. As a result, the homogeneity of regression slopes assumption is not satisfied, and the interaction model is retained.
+
+The Shapiro-Wilk test, with a p-value of 0.3389, does not provide sufficient evidence to reject residual normality. Similarly, Levene's test, with a p-value of 0.7047, does not indicate a significant difference in residual variances among the species.
+
+Overall, the findings show that species differences and the relationship between sepal measurements should be considered together. The interaction model provides a more appropriate way to describe these relationships because it accounts for the different regression slopes across the three Iris species.
