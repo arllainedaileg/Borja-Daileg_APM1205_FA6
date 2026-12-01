@@ -56,9 +56,52 @@ The analysis produced the following results:
 
 | File | Description |
 |---|---|
-| `Borja_Daileg_LinearModels_FA6.Rmd` | R Markdown source file containing the analysis, R code, tables, graphs, and interpretations. |
-| `Borja_Daileg_LinearModels_FA6.pdf` | Rendered PDF version of the completed assessment. |
+| `Borja&Daileg_LinearModels_FA6.Rmd` | R Markdown source file containing the analysis, R code, tables, graphs, and interpretations. |
+| `Borja&Daileg_LinearModels_FA6.pdf` | Rendered PDF version of the completed assessment. |
 | `README.md` | Project overview and documentation. |
+
+---
+
+### Repository Structure
+
+```text
+Borja-Daileg_APM1205-FA6/
+.
+├── README.md
+├── report/
+│   ├── Borja&Daileg_Linear_Models_FA6.pdf
+│
+├── code/
+│   ├── Borja&Daileg_Linear_Models_FA6.R
+│   └── Borja&Daileg_Linear_Models_FA6.Rmd
+│   └── Borja&Daileg_Linear_Models_FA6.html
+│
+├── data/
+│   └── iris_prepared.csv
+│
+└── output/
+    ├── figures/
+    │   ├── fig1_boxplot_sepal_width.png
+    │   ├── fig2_boxplot_sepal_length.png
+    │   ├── fig3_scatterplot_sepal.png
+    │   ├── fig4_regression_lines.png
+    │   ├── fig5_residuals_histogram.png
+    │   ├── fig6_residuals_qqplot.png
+    │   └── fig7_diagnostics_2x2.png
+    │
+    └── tables/
+        ├── table1_descriptive_stats.csv / .png
+        ├── table2_species_distribution.csv / .png
+        ├── table3_within_species_slopes.csv / .png
+        ├── table4_parallel_slopes_test.csv / .png
+        ├── table5_shapiro_normality.csv / .png
+        ├── table6_levene_variance.csv / .png
+        ├── table7_ancova_table.csv / .png
+        ├── table8_ancova_coefficients.csv / .png
+        ├── table9_contrast_verification.csv / .png
+        └── table10_contrast_coefficients.csv / .png
+```
+---
 
 ### Required R Packages
 
@@ -77,14 +120,14 @@ install.packages(c("tidyverse", "car", "knitr", "rmarkdown"))
 ### How to Run the Project
 
 1. Download or clone this repository.
-2. Open `Borja_Daileg_LinearModels_FA6.Rmd` in RStudio.
+2. Open `Borja&Daileg_LinearModels_FA6.Rmd` in RStudio.
 3. Make sure the required R packages are installed.
 4. Click **Knit** to generate the report in PDF format.
 
 Alternatively, run the following command in R:
 
 ```r
-rmarkdown::render("Borja_Daileg_LinearModels_FA6.Rmd",
+rmarkdown::render("Borja&Daileg_LinearModels_FA6.Rmd",
                   output_format = "pdf_document")
 ```
 
